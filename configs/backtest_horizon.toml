@@ -1,0 +1,53 @@
+# Which history-based setting gives the most reliable monthly ranges?
+# Every month from 2024 on is forecast from data before it (issued at the start of the month).
+task = "backtest"
+
+[backtest]
+zones = "all"
+period = "month"         # week | month | quarter | year
+from = "2024-01-01"
+to = "2026-11-30"
+lead_days = 0            # issue the forecast this many days before the period starts
+reference = "all_history"
+
+[[models]]
+name = "all_history"
+type = "climatology"
+season = "none"
+bootstrap = "pooled"     # pooled | by_year
+
+[[models]]
+name = "all_history_by_year"
+type = "climatology"
+season = "none"
+bootstrap = "by_year"
+
+[[models]]
+name = "season_by_year"
+type = "climatology"
+season = "window"
+window_days = 30
+bootstrap = "by_year"
+
+[[models]]
+name = "recent_by_year"
+type = "climatology"
+season = "window"
+window_days = 30
+halflife_years = 1.5
+bootstrap = "by_year"
+
+[[models]]
+name = "recent_scaled_by_year"
+type = "climatology"
+season = "window"
+window_days = 30
+halflife_years = 1.5
+scale_recent_days = 60
+scale_decay_days = 30
+bootstrap = "by_year"
+
+[output]
+dir = "results/backtest_horizon"
+bootstrap = 500
+block_days = 7

@@ -1,0 +1,50 @@
+# Hour-by-hour models that use information known when the D2CF is made, against the
+# history-based baseline. Monthly refits, 2025-2026.
+task = "backtest"
+
+[backtest]
+zones = ["DE_LU", "FR", "NL", "BE", "AT", "PL"]
+period = "month"
+from = "2025-01-01"
+to = "2026-11-30"
+lead_days = 0
+refit_every = 1          # refit conditional models every N periods
+reference = "climatology"
+
+[[models]]
+name = "climatology"
+type = "climatology"
+season = "window"
+window_days = 30
+halflife_years = 1.5
+
+[[models]]
+name = "linear_qr"
+type = "quantile_linear"
+features = ["calendar", "d2cf", "lags"]
+history_years = 3
+
+[[models]]
+name = "gbm"
+type = "quantile_gbm"
+features = ["calendar", "d2cf", "lags"]
+history_years = 3
+
+[[models]]
+name = "gbm_all_zones"
+type = "quantile_gbm"
+features = ["calendar", "d2cf", "d2cf_all", "lags"]
+history_years = 3
+nrounds = 300
+max_depth = 3
+min_weight = 2000
+
+# With ENTSO-E and weather data fetched (scripts/fetch.jl --entsoe --weather), try:
+# [[models]]
+# name = "gbm_fundamentals"
+# type = "quantile_gbm"
+# features = ["calendar", "d2cf", "d2cf_all", "lags", "entsoe", "weather"]
+# history_years = 3
+
+[output]
+dir = "results/backtest_hourly"

@@ -1,0 +1,25 @@
+# Error ranges for next month, from all history with a ±30-day season window,
+# recent years weighted more and adjusted for how volatile the last 90 days were.
+task = "ranges"
+
+[target]
+zones = "all"            # or e.g. ["DE_LU", "FR", "NL"]
+period = "month"         # year | quarter | month | week | day | custom
+start = "next"           # "next" = the period after the issue date, or a date "2027-01-01"
+issue = "latest"         # information cut-off: "latest" (all data) or a date, e.g. "2026-12-01"
+
+[model]
+name = "climatology"
+type = "climatology"
+season = "window"        # window | month | none
+window_days = 30
+by_hour = true
+halflife_years = 2.0     # recency weighting; "inf" = all years equal
+scale_recent_days = 90   # 0 = off
+scale_decay_days = 60
+
+[output]
+dir = "results/next_month"
+quantiles = [0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99]
+bootstrap = 2000
+block_days = 7

@@ -1,0 +1,20 @@
+# Yearly error ranges for 2027 from the last three years of history, same-month matching.
+task = "ranges"
+
+[target]
+zones = "all"
+period = "year"
+start = "2027-01-01"
+issue = "latest"
+
+[model]
+name = "climatology_3y"
+type = "climatology"
+season = "month"
+history_years = 3
+by_hour = true
+
+[output]
+dir = "results/year_2027"
+bootstrap = 1000
+block_days = 7

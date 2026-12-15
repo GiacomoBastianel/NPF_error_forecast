@@ -1,0 +1,26 @@
+# Ranges for a given week, using only a chosen history period (e.g. after the switch to
+# 15-minute MTUs) and comparing two model settings side by side.
+task = "ranges"
+
+[target]
+zones = ["DE_LU", "FR", "NL", "BE", "AT"]
+period = "week"
+start = "2027-01-11"
+issue = "latest"
+
+[[models]]
+name = "since_15min_mtu"
+type = "climatology"
+season = "window"
+window_days = 45
+history_start = "2025-10-01"
+
+[[models]]
+name = "all_history"
+type = "climatology"
+season = "window"
+window_days = 30
+
+[output]
+dir = "results/week_2027-01-11"
+bootstrap = 2000
