@@ -123,6 +123,9 @@ end
     ack = """<Acknowledgement_MarketDocument xmlns="urn:x"><Reason><code>999</code><text>No matching data found</text></Reason></Acknowledgement_MarketDocument>"""
     @test isempty(N.parse_entsoe(ack)[1])
     @test occursin("documentType=A65", N.entsoe_url("T", "entsoe_load", "DE_LU", DateTime(2025, 1, 1), DateTime(2025, 2, 1)))
+    html = "<!DOCTYPE html><html><head><style>*{box-sizing:border-box}</style></head><body><h1>Bad Request</h1><p>Invalid parameter&nbsp;value</p></body></html>"
+    @test N._readable(html) == "Bad Request Invalid parameter value"
+    @test N._redact("https://x/api?securityToken=abc-123&documentType=A65") == "https://x/api?securityToken=***&documentType=A65"
 end
 
 @testset "Open-Meteo parsing" begin

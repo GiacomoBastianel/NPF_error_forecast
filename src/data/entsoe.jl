@@ -117,12 +117,28 @@ function _entsoe_get(url; tries=4)
         io = IOBuffer()
         r = Downloads.request(url; output=io, throw=false)
         body = String(take!(io))
-        r isa Downloads.Response && r.status == 200 && return body
+        status = r isa Downloads.Response ? r.status : 0
+        status == 200 && return body
         # "no matching data" comes back as an acknowledgement document with status 400
-        r isa Downloads.Response && occursin("Acknowledgement_MarketDocument", body) && return body
-        k == tries && error("ENTSO-E request failed ($(r isa Downloads.Response ? r.status : r)): $(first(body, 300))")
+        occursin("Acknowledgement_MarketDocument", body) && return body
+        # retry only what can pass later: rate limiting, server errors, network failures
+        if k == tries || !(status == 0 || status == 429 || status >= 500)
+            error("ENTSO-E request failed (HTTP $(status == 0 ? r : status)) for\n  $(_redact(url))\n" *
+                  "ENTSO-E says: $(_readable(body))")
+        end
         sleep(10k)
     end
+end
+
+"The URL with the security token hidden, safe to show or paste."
+_redact(url) = replace(url, r"securityToken=[^&]*" => "securityToken=***")
+
+"Plain text of an XML or HTML error body (tags, styles and scripts removed), at most 600 characters."
+function _readable(body::AbstractString)
+    t = replace(body, r"<(style|script)[^>]*>.*?</\1>"s => " ")
+    t = replace(t, r"<[^>]+>" => " ", "&nbsp;" => " ", "&amp;" => "&", "&lt;" => "<", "&gt;" => ">")
+    t = strip(replace(t, r"\s+" => " "))
+    return isempty(t) ? "(empty response)" : first(t, 600)
 end
 
 "Attach every cached ENTSO-E variable in `cache_dir` to the panel."
