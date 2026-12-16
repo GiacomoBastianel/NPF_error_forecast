@@ -148,7 +148,11 @@ end
 _spec(d) = join(("$k = $(v isa AbstractString ? "\"$v\"" : v)" for (k, v) in sort(collect(d); by=first) if k != "name"), ", ")
 
 function _rows_to_df(rows)
-    cols = unique(vcat(collect.(keys.(rows))...))
+    present = Set(vcat(collect.(keys.(rows))...))
+    first_cols = ["model", "zone", "period_start", "n", "pinball", "cov50", "cov90", "cov98", "is90"]
+    stat_cols = ["$(k)_$st" for st in PERIOD_STATS for k in ("real", "lo90", "hi90", "in90", "pit")]
+    cols = [c for c in vcat(first_cols, stat_cols) if c in present]
+    append!(cols, sort([c for c in present if c ∉ cols]))
     return DataFrame([c => [get(r, c, missing) for r in rows] for c in cols])
 end
 
