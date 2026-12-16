@@ -25,6 +25,11 @@ Run the task in a TOML config file (`task = "ranges"` or `"backtest"`); relative
 the config are resolved from the project root.
 """
 function run_config(path::AbstractString; root::AbstractString=pkgdir(@__MODULE__), panel=nothing)
+    # a relative path is looked up from the current folder, then from the project folder
+    if !isfile(path) && !isabspath(path) && isfile(joinpath(root, path))
+        path = joinpath(root, path)
+    end
+    isfile(path) || error("config file not found: $path (current folder: $(pwd()))")
     cfg = TOML.parsefile(path)
     task = get(cfg, "task", "ranges")
     task == "ranges" && return run_ranges(cfg; root, panel)
