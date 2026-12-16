@@ -58,6 +58,7 @@ forecast API.
 function fetch_weather(cache_dir::AbstractString; points=default_weather_points(), zones=ZONES,
                        from::Date=Date(2022, 6, 1), to::Date=today() + Day(7), refresh_months::Integer=2, verbose::Bool=true)
     months = collect(firstdayofmonth(from):Month(1):firstdayofmonth(to))
+    failed = String[]
     for z in zones
         dir = mkpath(joinpath(cache_dir, z))
         for (k, m) in enumerate(months)
@@ -66,13 +67,20 @@ function fetch_weather(cache_dir::AbstractString; points=default_weather_points(
             d0, d1 = m, min(lastdayofmonth(m), to)
             parts = DataFrame[]
             hist_end = min(d1, today() - Day(5))
-            d0 <= hist_end && push!(parts, _weather_part(OPENMETEO_HIST, points[z], d0, hist_end))
-            d1 > hist_end && push!(parts, _weather_part(OPENMETEO_FC, points[z], max(d0, hist_end + Day(1)), min(d1, today() + Day(15))))
-            df = vcat(parts...)
-            CSV.write(path, df)
-            verbose && println("  weather $z $(Dates.format(m, "yyyy-mm")): $(nrow(df)) h")
+            try
+                d0 <= hist_end && push!(parts, _weather_part(OPENMETEO_HIST, points[z], d0, hist_end))
+                d1 > hist_end && push!(parts, _weather_part(OPENMETEO_FC, points[z], max(d0, hist_end + Day(1)), min(d1, today() + Day(15))))
+                df = vcat(parts...)
+                CSV.write(path, df)
+                verbose && println("  weather $z $(Dates.format(m, "yyyy-mm")): $(nrow(df)) h")
+            catch err
+                err isa InterruptException && rethrow()
+                push!(failed, "$z $(Dates.format(m, "yyyy-mm"))")
+                @warn "skipped weather $z $(Dates.format(m, "yyyy-mm")) (run the fetch again later to retry)" reason = sprint(showerror, err)
+            end
         end
     end
+    isempty(failed) || @warn "$(length(failed)) weather month(s) could not be downloaded; run the fetch again to retry only those" failed
     return cache_dir
 end
 
@@ -80,7 +88,7 @@ function _weather_part(base, pts, d0, d1)
     url = openmeteo_url(base, pts, d0, d1)
     for k in 1:4
         io = IOBuffer()
-        r = Downloads.request(url; output=io, throw=false)
+        r = Downloads.request(url; output=io, throw=false, downloader=patient_downloader(), timeout=600)
         body = String(take!(io))
         if r isa Downloads.Response && r.status == 200
             t, v = parse_openmeteo(body)

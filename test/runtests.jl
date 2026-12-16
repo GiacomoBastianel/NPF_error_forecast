@@ -130,6 +130,7 @@ end
     @test N.clean_token("\ufeff" * tok * " ") == tok
     @test (@test_logs (:warn,) N.clean_token(tok * "x")) == tok * "x"
     @test N._redact("https://x/api?securityToken=abc-123&documentType=A65") == "https://x/api?securityToken=***&documentType=A65"
+    @test !occursin("abc-123", N._redact("RequestError(\"https://x/api?securityToken=abc-123&a=1\", 28, \"slow\")"))
 end
 
 @testset "Open-Meteo parsing" begin

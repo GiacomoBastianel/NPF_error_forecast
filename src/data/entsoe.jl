@@ -113,26 +113,42 @@ function fetch_entsoe(cache_dir::AbstractString; token::AbstractString=get(ENV, 
     token = clean_token(token)
     isempty(token) && error("set the ENTSOE_TOKEN environment variable (see src/data/entsoe.jl)")
     months = collect(firstdayofmonth(from):Month(1):firstdayofmonth(to))
+    failed = String[]
     for var in vars, z in zones
         dir = mkpath(joinpath(cache_dir, var, z))
         for (k, m) in enumerate(months)
             path = joinpath(dir, Dates.format(m, "yyyy-mm") * ".csv")
             isfile(path) && k <= length(months) - refresh_months && continue
             t0 = local_to_utc(DateTime(m)); t1 = local_to_utc(DateTime(m + Month(1)))
-            xml = _entsoe_get(entsoe_url(token, var, z, t0, t1))
-            hs, vs = parse_entsoe(xml; psr=ENTSOE_QUERIES[var][4])
-            CSV.write(path, DataFrame(time_utc=hs, value=vs))
-            verbose && println("  entsoe $var $z $(Dates.format(m, "yyyy-mm")): $(length(hs)) h")
+            label = "$var $z $(Dates.format(m, "yyyy-mm"))"
+            try
+                xml = _entsoe_get(entsoe_url(token, var, z, t0, t1))
+                hs, vs = parse_entsoe(xml; psr=ENTSOE_QUERIES[var][4])
+                CSV.write(path, DataFrame(time_utc=hs, value=vs))
+                verbose && println("  entsoe $label: $(length(hs)) h")
+            catch err
+                err isa InterruptException && rethrow()
+                push!(failed, label)
+                @warn "skipped $label (run the fetch again later to retry)" reason = _redact(sprint(showerror, err))
+            end
             sleep(0.2)   # stay well below the 400 requests/minute limit
         end
     end
+    isempty(failed) || @warn "$(length(failed)) ENTSO-E month(s) could not be downloaded; run the fetch again to retry only those" failed
     return cache_dir
+end
+
+"Downloader that waits up to 2 minutes for a slow server to start sending (ENTSO-E can be slow)."
+function patient_downloader()
+    d = Downloads.Downloader()
+    d.easy_hook = (easy, info) -> Downloads.Curl.setopt(easy, Downloads.Curl.CURLOPT_LOW_SPEED_TIME, 120)
+    return d
 end
 
 function _entsoe_get(url; tries=4)
     for k in 1:tries
         io = IOBuffer()
-        r = Downloads.request(url; output=io, throw=false)
+        r = Downloads.request(url; output=io, throw=false, downloader=patient_downloader(), timeout=600)
         body = String(take!(io))
         status = r isa Downloads.Response ? r.status : 0
         status == 200 && return body
@@ -140,15 +156,15 @@ function _entsoe_get(url; tries=4)
         occursin("Acknowledgement_MarketDocument", body) && return body
         # retry only what can pass later: rate limiting, server errors, network failures
         if k == tries || !(status == 0 || status == 429 || status >= 500)
-            error("ENTSO-E request failed (HTTP $(status == 0 ? r : status)) for\n  $(_redact(url))\n" *
-                  "ENTSO-E says: $(_readable(body))")
+            reason = status == 0 ? "no answer: " * _redact(r isa Downloads.RequestError ? r.message : string(r)) : "HTTP $status"
+            error("ENTSO-E request failed ($reason) for\n  $(_redact(url))\nENTSO-E says: $(_readable(body))")
         end
         sleep(10k)
     end
 end
 
 "The URL with the security token hidden, safe to show or paste."
-_redact(url) = replace(url, r"securityToken=[^&]*" => "securityToken=***")
+_redact(s) = replace(s, r"securityToken=[^&\s\"]*" => "securityToken=***")
 
 "Plain text of an XML or HTML error body (tags, styles and scripts removed), at most 600 characters."
 function _readable(body::AbstractString)
