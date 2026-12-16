@@ -78,6 +78,22 @@ function parse_entsoe(xml::AbstractString; psr::AbstractVector{<:AbstractString}
     return hs, [sums[h] for h in hs]
 end
 
+"""
+    clean_token(t)
+
+The token without surrounding spaces, line breaks, quotes or invisible characters that
+copy-pasting or `setx` can add. Warns (without showing the token) if it still does not look
+like a 36-character ENTSO-E token.
+"""
+function clean_token(t::AbstractString)
+    c = strip(t, [' ', '\t', '\n', '\r', '"', '\'', '\ufeff', '\u200b', '\u00a0'])
+    if !isempty(c) && !occursin(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", c)
+        bad = unique(filter(ch -> !(isxdigit(ch) || ch == '-'), collect(c)))
+        @warn "The ENTSO-E token does not look like the usual 36-character token" length = length(c) unexpected_characters = isempty(bad) ? "none" : join(repr.(bad), " ")
+    end
+    return String(c)
+end
+
 function entsoe_url(token, var::AbstractString, zone::AbstractString, t0::DateTime, t1::DateTime)
     doc, proc, dom, _ = ENTSOE_QUERIES[var]
     f(t) = Dates.format(t, "yyyymmddHHMM")
@@ -94,6 +110,7 @@ except the last `refresh_months`.
 function fetch_entsoe(cache_dir::AbstractString; token::AbstractString=get(ENV, "ENTSOE_TOKEN", ""),
                       zones=ZONES, vars=collect(keys(ENTSOE_QUERIES)), from::Date=Date(2022, 6, 1),
                       to::Date=today() + Day(2), refresh_months::Integer=2, verbose::Bool=true)
+    token = clean_token(token)
     isempty(token) && error("set the ENTSOE_TOKEN environment variable (see src/data/entsoe.jl)")
     months = collect(firstdayofmonth(from):Month(1):firstdayofmonth(to))
     for var in vars, z in zones

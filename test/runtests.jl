@@ -125,6 +125,10 @@ end
     @test occursin("documentType=A65", N.entsoe_url("T", "entsoe_load", "DE_LU", DateTime(2025, 1, 1), DateTime(2025, 2, 1)))
     html = "<!DOCTYPE html><html><head><style>*{box-sizing:border-box}</style></head><body><h1>Bad Request</h1><p>Invalid parameter&nbsp;value</p></body></html>"
     @test N._readable(html) == "Bad Request Invalid parameter value"
+    tok = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    @test N.clean_token(" \"" * tok * "\"\r\n") == tok
+    @test N.clean_token("\ufeff" * tok * " ") == tok
+    @test (@test_logs (:warn,) N.clean_token(tok * "x")) == tok * "x"
     @test N._redact("https://x/api?securityToken=abc-123&documentType=A65") == "https://x/api?securityToken=***&documentType=A65"
 end
 
